@@ -1,0 +1,11 @@
+[
+  {
+    "guid": "caade8aa-47d4-43dc-9818-0e6e7ebe7afd",
+    "name": "JellySuggest",
+    "overview": "Netflix-style, typo-tolerant title suggestions under the search box.",
+    "description": "Shows a \"More to explore\" row of title suggestions under Jellyfin's search box as you type, from TMDB and your library. Forgives typos (glaa → Gladiator) and finds titles by their English, local or original names. Clicking a suggestion searches for it, so plugins that search Seerr from Jellyfin get the right spelling too.",
+    "owner": "mcbulazs",
+    "category": "General",
+    "versions": []
+  }
+]

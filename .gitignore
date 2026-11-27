@@ -1,0 +1,8 @@
+bin/
+obj/
+dist/
+dev/jf-config/
+dev/media/
+dev/out/
+dev/browser/node_modules/
+dev/browser/package-lock.json

@@ -1,0 +1,59 @@
+# Push a tag like v1.0.0.0 (matching <AssemblyVersion> in the .csproj) to publish a release:
+# builds and tests the plugin, attaches the zip to a GitHub release, and adds the version
+# to manifest.json on the default branch so Jellyfin servers see the update.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch the annotated tag (its message becomes the changelog)
+        run: git fetch --tags --force
+
+      - name: Check the tag matches the plugin version
+        id: version
+        run: |
+          version=$(sed -n 's:.*<AssemblyVersion>\(.*\)</AssemblyVersion>.*:\1:p' src/Jellyfin.Plugin.JellySuggest/Jellyfin.Plugin.JellySuggest.csproj)
+          test "v$version" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME doesn't match version $version"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Test
+        run: docker compose run --rm test
+
+      - name: Build the plugin zip
+        run: mkdir -p dist && HOST_UID=$(id -u) HOST_GID=$(id -g) docker compose run --build --rm package
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes=$(git tag -l --format='%(contents)' "$GITHUB_REF_NAME")
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 && gh release upload "$GITHUB_REF_NAME" "dist/jellysuggest_${{ steps.version.outputs.version }}.zip" --clobber && exit 0
+          gh release create "$GITHUB_REF_NAME" "dist/jellysuggest_${{ steps.version.outputs.version }}.zip" \
+            --title "JellySuggest ${{ steps.version.outputs.version }}" --notes "${notes:-Release ${{ steps.version.outputs.version }}}"
+
+      - name: Add the release to manifest.json
+        run: |
+          v=${{ steps.version.outputs.version }}
+          notes=$(git tag -l --format='%(contents)' "$GITHUB_REF_NAME")
+          git checkout "${{ github.event.repository.default_branch }}"
+          python3 scripts/add_manifest_version.py "$v" \
+            "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/jellysuggest_${v}.zip" \
+            "$(cat dist/jellysuggest_${v}.zip.md5)" "${notes:-Release $v}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add manifest.json
+          git diff --cached --quiet && exit 0
+          git commit -m "manifest: add $v"
+          git push origin "${{ github.event.repository.default_branch }}"

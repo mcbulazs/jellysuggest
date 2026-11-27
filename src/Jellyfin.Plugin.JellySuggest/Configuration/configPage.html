@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <title>JellySuggest</title>
+</head>
+<body>
+<div id="JellySuggestConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-checkbox">
+    <div data-role="content">
+        <div class="content-primary">
+            <h2 class="sectionTitle">JellySuggest</h2>
+            <p>Netflix-style title suggestions under the search box. Typing <i>glaa</i> offers <i>Gladiator</i> and
+                <i>Gladiator II</i>; clicking one searches for it, which also fixes typos in Seerr searches.</p>
+
+            <div id="jsStatus" class="fieldDescription" style="margin: 1em 0; padding: .8em 1em; border-radius: 4px; background: rgba(255,255,255,.06);">Loading status…</div>
+
+            <form id="JellySuggestConfigForm">
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label">
+                        <input id="jsEnabled" type="checkbox" is="emby-checkbox" />
+                        <span>Show suggestions</span>
+                    </label>
+                </div>
+
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="jsTmdbApiKey">TMDB API key</label>
+                    <input id="jsTmdbApiKey" type="password" is="emby-input" autocomplete="off" />
+                    <div class="fieldDescription">Optional but recommended. A free key from themoviedb.org (Settings → API): the v3 API key or the
+                        v4 read access token. With it, the most popular titles can also be found by their English and other-language names; without it,
+                        titles you don't own only by their original name.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="jsLanguages">Title languages</label>
+                    <input id="jsLanguages" type="text" is="emby-input" />
+                    <div class="fieldDescription">Two-letter codes, comma separated, e.g. <code>en,hu</code>. The first is the preferred label.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="jsTranslateTop">Translate the most popular</label>
+                    <input id="jsTranslateTop" type="number" is="emby-input" min="0" max="200000" />
+                    <div class="fieldDescription">How many titles get translated names. The first run takes about a minute per 1,800 titles; after that only new ones are fetched.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="jsMinPopularity">Minimum TMDB popularity</label>
+                    <input id="jsMinPopularity" type="number" is="emby-input" min="0" step="0.1" />
+                    <div class="fieldDescription">Leaves out obscure titles. 0.5 keeps about 340,000 movies and series; 1 about 150,000 (less memory).</div>
+                </div>
+
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="jsMaxSuggestions">Suggestions shown</label>
+                    <input id="jsMaxSuggestions" type="number" is="emby-input" min="1" max="30" />
+                </div>
+
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="jsMinQueryLength">Letters before suggesting</label>
+                    <input id="jsMinQueryLength" type="number" is="emby-input" min="1" max="10" />
+                </div>
+
+                <p class="fieldDescription">Title lists refresh every day (Dashboard → Scheduled Tasks → <i>Refresh suggestion titles</i>).
+                    Run that task after changing the key, languages or popularity.</p>
+
+                <button is="emby-button" type="submit" class="raised button-submit block emby-button"><span>Save</span></button>
+            </form>
+        </div>
+    </div>
+
+    <script type="text/javascript">
+        (function () {
+            var pluginId = 'caade8aa-47d4-43dc-9818-0e6e7ebe7afd';
+            var page = document.querySelector('#JellySuggestConfigPage');
+            var $ = function (id) { return page.querySelector('#' + id); };
+
+            function showStatus() {
+                ApiClient.getJSON(ApiClient.getUrl('JellySuggest/status')).then(function (s) {
+                    var parts = [];
+                    parts.push(s.titles.toLocaleString() + ' titles searchable');
+                    if (s.tmdbTitles) {
+                        parts.push(s.translated.toLocaleString() + ' with translated names');
+                    }
+                    parts.push(s.lastRefreshUtc ? 'TMDB list from ' + new Date(s.lastRefreshUtc).toLocaleString() : 'TMDB list not downloaded yet');
+                    if (s.refreshing) {
+                        parts.push('refreshing now…');
+                    }
+                    var box = $('jsStatus');
+                    box.textContent = parts.join(' · ');
+                    if (s.lastError) {
+                        var err = document.createElement('div');
+                        err.style.color = '#ff6b6b';
+                        err.textContent = 'Last problem: ' + s.lastError;
+                        box.appendChild(err);
+                    }
+                }).catch(function () {
+                    $('jsStatus').textContent = 'Status unavailable.';
+                });
+            }
+
+            page.addEventListener('pageshow', function () {
+                Dashboard.showLoadingMsg();
+                showStatus();
+                ApiClient.getPluginConfiguration(pluginId).then(function (c) {
+                    $('jsEnabled').checked = c.Enabled;
+                    $('jsTmdbApiKey').value = c.TmdbApiKey || '';
+                    $('jsLanguages').value = c.TitleLanguages || '';
+                    $('jsTranslateTop').value = c.TranslateTop;
+                    $('jsMinPopularity').value = c.MinPopularity;
+                    $('jsMaxSuggestions').value = c.MaxSuggestions;
+                    $('jsMinQueryLength').value = c.MinQueryLength;
+                }).catch(function () {
+                    Dashboard.alert('Could not load the JellySuggest settings.');
+                }).finally(function () {
+                    Dashboard.hideLoadingMsg();
+                });
+            });
+
+            $('JellySuggestConfigForm').addEventListener('submit', function (e) {
+                e.preventDefault();
+                Dashboard.showLoadingMsg();
+                ApiClient.getPluginConfiguration(pluginId).then(function (c) {
+                    c.Enabled = $('jsEnabled').checked;
+                    c.TmdbApiKey = $('jsTmdbApiKey').value.trim();
+                    c.TitleLanguages = $('jsLanguages').value.trim() || 'en';
+                    c.TranslateTop = parseInt($('jsTranslateTop').value, 10) || 0;
+                    c.MinPopularity = parseFloat($('jsMinPopularity').value) || 0;
+                    c.MaxSuggestions = parseInt($('jsMaxSuggestions').value, 10) || 10;
+                    c.MinQueryLength = parseInt($('jsMinQueryLength').value, 10) || 2;
+                    return ApiClient.updatePluginConfiguration(pluginId, c);
+                }).then(function (r) {
+                    Dashboard.processPluginConfigurationUpdateResult(r);
+                    showStatus();
+                }).catch(function () {
+                    Dashboard.hideLoadingMsg();
+                    Dashboard.alert('Saving the JellySuggest settings failed.');
+                });
+                return false;
+            });
+        })();
+    </script>
+</div>
+</body>
+</html>

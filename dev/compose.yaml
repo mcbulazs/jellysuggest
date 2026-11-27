@@ -1,0 +1,21 @@
+# Local test environment only: a throwaway Jellyfin to develop the web script against.
+services:
+  jellyfin:
+    image: lscr.io/linuxserver/jellyfin:latest
+    environment:
+      - PUID=1000
+      - PGID=1000
+    volumes:
+      - ./jf-config:/config
+      - ./media:/data/movies
+    ports:
+      - 127.0.0.1:18096:8096
+
+  browser:
+    image: mcr.microsoft.com/playwright:v1.56.1-noble
+    working_dir: /work
+    volumes:
+      - ./browser:/work
+      - ./out:/out
+    profiles: ["tools"]
+    entrypoint: ["sh", "-c", "[ -d node_modules ] || npm i --silent >/dev/null 2>&1; node \"${SCRIPT:-shot.mjs}\" \"$$@\"", "--"]

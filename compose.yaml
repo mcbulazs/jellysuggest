@@ -1,0 +1,23 @@
+# Development tasks, all in containers:
+#   docker compose run --rm test      run the unit tests
+#   docker compose run --rm package   build the plugin zip into ./dist (see Dockerfile)
+# A throwaway Jellyfin 12 for trying the plugin lives in dev/ (see dev/README.md).
+services:
+  test:
+    image: mcr.microsoft.com/dotnet/sdk:10.0
+    working_dir: /src
+    volumes:
+      - .:/src
+      - nuget:/root/.nuget/packages
+    command: ["dotnet", "test", "tests/JellySuggest.Tests"]
+
+  package:
+    build:
+      context: .
+      target: package
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    volumes:
+      - ./dist:/dist
+
+volumes:
+  nuget:
